@@ -874,6 +874,31 @@ def test_json_with_specified_charset(encoding):
                 "self": {"url": "/resource", "rel": "self"},
             },
         ),
+        (
+            {
+                "Link": "<https://example.com/items?page=2>; "
+                'anchor="https://example.com/items?page=1&sort=asc"; '
+                'title="a=b=c"; rel="next"'
+            },
+            {
+                "next": {
+                    "url": "https://example.com/items?page=2",
+                    "anchor": "https://example.com/items?page=1&sort=asc",
+                    "title": "a=b=c",
+                    "rel": "next",
+                },
+            },
+        ),
+        (
+            {"Link": '<https://example.com/next>; rel="next"; title="key=value";'},
+            {
+                "next": {
+                    "url": "https://example.com/next",
+                    "rel": "next",
+                    "title": "key=value",
+                },
+            },
+        ),
     ],
 )
 def test_link_headers(headers, expected):
