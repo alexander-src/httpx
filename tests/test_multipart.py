@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import tempfile
+import types
 import typing
 
 import pytest
@@ -202,6 +203,66 @@ def test_multipart_headers_include_content_type() -> None:
         f'filename="{file_name}"\r\nContent-Type: '
         f"image/png\r\n\r\n<file content>\r\n--BOUNDARY--\r\n"
         "".encode("ascii")
+    )
+
+
+def test_multipart_file_tuple_headers_not_mutated() -> None:
+    file_headers = {"Expires": "0"}
+    url = "https://www.example.com/"
+    headers = {"Content-Type": "multipart/form-data; boundary=BOUNDARY"}
+    files = {
+        "file": ("test.txt", io.BytesIO(b"<file content>"), "text/plain", file_headers)
+    }
+
+    request = httpx.Request("POST", url, headers=headers, files=files)
+    request.read()
+
+    assert file_headers == {"Expires": "0"}
+    assert b"Expires: 0\r\nContent-Type: text/plain\r\n" in request.content
+
+
+def test_multipart_file_tuple_readonly_headers() -> None:
+    file_headers = types.MappingProxyType({"Expires": "0"})
+    url = "https://www.example.com/"
+    headers = {"Content-Type": "multipart/form-data; boundary=BOUNDARY"}
+    files = {
+        "file": ("test.txt", io.BytesIO(b"<file content>"), "text/plain", file_headers)
+    }
+
+    request = httpx.Request("POST", url, headers=headers, files=files)
+    request.read()
+
+    assert request.content == (
+        b'--BOUNDARY\r\nContent-Disposition: form-data; name="file"; '
+        b'filename="test.txt"\r\nExpires: 0\r\nContent-Type: text/plain\r\n'
+        b"\r\n<file content>\r\n--BOUNDARY--\r\n"
+    )
+
+
+@pytest.mark.parametrize("file_content_type", [None, "text/plain"])
+def test_multipart_headers_content_type_substring(
+    file_content_type: str | None,
+) -> None:
+    file_headers = {"X-Content-Type-Options": "nosniff"}
+    url = "https://www.example.com/"
+    headers = {"Content-Type": "multipart/form-data; boundary=BOUNDARY"}
+    files = {
+        "file": (
+            "test.txt",
+            io.BytesIO(b"<file content>"),
+            file_content_type,
+            file_headers,
+        )
+    }
+
+    request = httpx.Request("POST", url, headers=headers, files=files)
+    request.read()
+
+    assert file_headers == {"X-Content-Type-Options": "nosniff"}
+    assert request.content == (
+        b'--BOUNDARY\r\nContent-Disposition: form-data; name="file"; '
+        b'filename="test.txt"\r\nX-Content-Type-Options: nosniff\r\n'
+        b"Content-Type: text/plain\r\n\r\n<file content>\r\n--BOUNDARY--\r\n"
     )
 
 
