@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import os
 import tempfile
 import typing
 
@@ -437,6 +438,32 @@ def test_multipart_rewinds_files():
         response = client.post("http://127.0.0.1:8000/", files=files)
         assert response.status_code == 200
         assert b"\r\nHello, world!\r\n" in response.content
+
+
+def test_multipart_pipe_omits_content_length():
+    r_fd, w_fd = os.pipe()
+    reader = None
+    try:
+        os.write(w_fd, b"Hello from pipe!")
+        os.close(w_fd)
+        w_fd = -1
+        reader = os.fdopen(r_fd, "rb")
+        r_fd = -1
+        request = httpx.Request(
+            "POST",
+            "http://127.0.0.1:8000/",
+            files={"file": ("stream.txt", reader)},
+        )
+        assert "Content-Length" not in request.headers
+        assert request.headers["Transfer-Encoding"] == "chunked"
+        assert b"\r\nHello from pipe!\r\n" in request.read()
+    finally:
+        if reader is not None:
+            reader.close()
+        if r_fd != -1:
+            os.close(r_fd)
+        if w_fd != -1:
+            os.close(w_fd)
 
 
 class TestHeaderParamHTML5Formatting:

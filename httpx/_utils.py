@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
+import stat
 import typing
 from urllib.request import getproxies
 
@@ -101,7 +102,10 @@ def peek_filelike_length(stream: typing.Any) -> int | None:
         # Is it an actual file?
         fd = stream.fileno()
         # Yup, seems to be an actual file.
-        length = os.fstat(fd).st_size
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None
+        length = st.st_size
     except (AttributeError, OSError):
         # No... Maybe it's something that supports random access, like `io.BytesIO`?
         try:

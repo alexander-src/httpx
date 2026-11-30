@@ -2,11 +2,12 @@ import json
 import logging
 import os
 import random
+import tempfile
 
 import pytest
 
 import httpx
-from httpx._utils import URLPattern, get_environment_proxies
+from httpx._utils import URLPattern, get_environment_proxies, peek_filelike_length
 
 
 @pytest.mark.parametrize(
@@ -148,3 +149,30 @@ def test_pattern_priority():
         URLPattern("http://"),
         URLPattern("all://"),
     ]
+
+
+def test_peek_filelike_length_regular_file():
+    with tempfile.TemporaryFile() as f:
+        f.write(b"hello")
+        f.flush()
+        f.seek(0)
+        assert peek_filelike_length(f) == 5
+
+
+def test_peek_filelike_length_non_regular_file_returns_none():
+    r_fd, w_fd = os.pipe()
+    reader = None
+    try:
+        os.write(w_fd, b"hello")
+        os.close(w_fd)
+        w_fd = -1
+        reader = os.fdopen(r_fd, "rb")
+        r_fd = -1
+        assert peek_filelike_length(reader) is None
+    finally:
+        if reader is not None:
+            reader.close()
+        if r_fd != -1:
+            os.close(r_fd)
+        if w_fd != -1:
+            os.close(w_fd)
